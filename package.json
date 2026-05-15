@@ -1,0 +1,19 @@
+{
+  "name": "tokyo-saiyan-showdown",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite --host 127.0.0.1",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "phaser": "^3.90.0",
+    "three": "^0.184.0"
+  },
+  "devDependencies": {
+    "vite": "^5.4.21",
+    "vitest": "^2.1.9"
+  }
+}
