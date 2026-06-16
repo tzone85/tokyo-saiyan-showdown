@@ -1,23 +1,45 @@
 import * as THREE from "three";
+import {
+  applyFinishingBlastDamageToBoss,
+  applyFinishingBlastDamageToPlayer,
+  createFinalBoss,
+  createPlayerStats,
+} from "../core/bossCombat.js";
+import {
+  createCameraView,
+  getCameraRig,
+  toggleCameraView,
+} from "../core/cameraView.js";
+import {
+  createVegitaAiState,
+  updateVegitaAi,
+} from "../core/bossAi.js";
 import { createNeonTokyoEnvironment3d } from "../core/environment3d.js";
+import {
+  createFinishingBlast,
+  finishingBlastHitsTarget,
+  triggerFinishingBlast,
+  updateFinishingBlast,
+} from "../core/finishingBlast.js";
 import { createInventory, updateInventory } from "../core/inventory.js";
 import { createKiEffects, updateKiEffects } from "../core/kiEffects.js";
 import { createPlayer3d, updatePlayerPhysics3d } from "../core/player3d.js";
 
 const palette = {
-  sky: 0x08091d,
-  fog: 0x10132d,
-  street: 0x11151d,
+  sky: 0x061023,
+  fog: 0x101a32,
+  street: 0x202837,
   lane: 0xffd54a,
-  cyan: 0x36f7ff,
-  pink: 0xff3fb4,
-  red: 0xff385c,
-  green: 0x58ffaf,
+  cyan: 0x0eb8d8,
+  pink: 0xff6ab8,
+  red: 0xe3455f,
+  green: 0x45b878,
   yellow: 0xffd54a,
   white: 0xf6f4ff,
-  asphalt: 0x151925,
-  buildingA: 0x171b33,
-  buildingB: 0x20243e,
+  asphalt: 0x3b4352,
+  buildingA: 0x27344c,
+  buildingB: 0x334159,
+  moon: 0xd9e7ff,
 };
 
 export function startNeonTokyo3dScene(container) {
@@ -32,11 +54,31 @@ class NeonTokyo3dScene {
     this.environment = createNeonTokyoEnvironment3d();
     this.inventory = createInventory();
     this.kiEffects = createKiEffects({ level: 1 });
+    this.currentLevel = 10;
+    this.superSaiyanActive = true;
+    this.finishingBlast = createFinishingBlast();
+    this.bossFinishingBlast = createFinishingBlast();
+    this.playerStats = createPlayerStats();
+    this.finalBoss = createFinalBoss();
+    this.vegitaAi = createVegitaAiState();
     this.player = createPlayer3d();
+    this.cameraView = createCameraView();
     this.keys = new Set();
     this.jumpQueued = false;
     this.torchQueued = false;
+    this.finishingBlastQueued = false;
+    this.playerBlastDamagePending = false;
+    this.playerBlastKeyEvents = 0;
+    this.playerBlastShots = 0;
+    this.keyUUpEvents = 0;
+    this.lastKeyUWasHeld = false;
+    this.bossBlastShots = 0;
+    this.bossBlastHits = 0;
+    this.bossBlastMisses = 0;
+    this.bossMeleeHits = 0;
+    this.bossFinishingBlastAimOffset = 0;
     this.kiBurstTimer = 0;
+    this.vegitaLastActions = [];
     this.lastTime = 0;
     this.animationFrame = 0;
   }
@@ -47,7 +89,9 @@ class NeonTokyo3dScene {
     this.createLights();
     this.createWorld();
     this.createPlayer();
+    this.createFinalBoss();
     this.createInventoryHud();
+    this.createHud();
     this.bindInput();
     this.registerDebugHooks();
     this.resize();
@@ -70,29 +114,32 @@ class NeonTokyo3dScene {
   createScene() {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(palette.sky);
-    this.scene.fog = new THREE.Fog(palette.fog, 18, 72);
+    this.scene.fog = new THREE.Fog(palette.fog, 30, 126);
     this.camera = new THREE.PerspectiveCamera(62, 16 / 9, 0.1, 150);
     this.camera.position.set(0, 5.5, 11);
+    this.scene.add(this.camera);
   }
 
   createLights() {
-    const ambient = new THREE.HemisphereLight(0x445dff, 0x130816, 1.8);
+    const ambient = new THREE.HemisphereLight(0x8bb8ff, 0x141629, 0.78);
     this.scene.add(ambient);
 
-    const moon = new THREE.DirectionalLight(0xdce8ff, 1.4);
-    moon.position.set(7, 12, 7);
+    const moon = new THREE.DirectionalLight(0xb8d4ff, 0.9);
+    moon.position.set(-8, 16, 11);
     moon.castShadow = true;
     moon.shadow.mapSize.set(2048, 2048);
     this.scene.add(moon);
 
-    this.scene.add(createPointLight(palette.pink, -8, 3.2, -5, 8));
-    this.scene.add(createPointLight(palette.cyan, 8, 3.2, 4, 8));
-    this.scene.add(createPointLight(palette.yellow, 0, 4.5, -8, 6));
+    this.scene.add(createPointLight(palette.pink, -8, 3.2, -5, 2.5));
+    this.scene.add(createPointLight(palette.cyan, 8, 3.2, 4, 2.5));
+    this.scene.add(createPointLight(palette.yellow, 0, 4.5, -8, 2));
   }
 
   createWorld() {
     this.scene.add(createStreet(this.environment.world));
+    this.scene.add(createGrassPatches(this.environment.grassPatches));
     this.scene.add(createLaneMarkers(this.environment.world));
+    this.scene.add(createStreetLights(this.environment.streetLights));
     this.scene.add(createMoon());
     this.createBuildings();
     this.createObstacles();
@@ -145,11 +192,23 @@ class NeonTokyo3dScene {
     this.playerGroup = createAnimePlayer();
     this.kiRig = createKiRig();
     this.playerGroup.add(this.kiRig.group);
+    this.finishingBlastRig = createFinishingBlastRig();
+    this.playerGroup.add(this.finishingBlastRig.group);
     this.torchRig = createTorchRig();
     this.playerGroup.add(this.torchRig.group);
+    this.firstPersonArmsRig = createFirstPersonArmsRig();
+    this.camera.add(this.firstPersonArmsRig.group);
     this.scene.add(this.playerGroup);
     this.syncPlayerMesh();
     this.syncTorch();
+  }
+
+  createFinalBoss() {
+    this.finalBossGroup = createVegitaBoss();
+    this.bossFinishingBlastRig = createFinishingBlastRig();
+    this.finalBossGroup.add(this.bossFinishingBlastRig.group);
+    this.scene.add(this.finalBossGroup);
+    this.syncBoss();
   }
 
   createInventoryHud() {
@@ -167,10 +226,29 @@ class NeonTokyo3dScene {
     this.container.append(this.inventoryHud);
   }
 
+  createHud() {
+    this.hud = document.createElement("div");
+    this.hud.className = "hud";
+
+    this.playerHealthText = document.createElement("span");
+    this.playerHealthFill = document.createElement("div");
+    const playerPanel = createHealthPanel("You", this.playerHealthText, this.playerHealthFill);
+
+    this.bossHealthText = document.createElement("span");
+    this.bossHealthFill = document.createElement("div");
+    const bossPanel = createHealthPanel("Vegita", this.bossHealthText, this.bossHealthFill);
+    bossPanel.classList.add("boss");
+
+    this.hud.append(playerPanel, bossPanel);
+    this.container.append(this.hud);
+    this.syncHud();
+  }
+
   bindInput() {
     window.addEventListener("keydown", (event) => {
+      const wasKeyAlreadyDown = this.keys.has(event.code);
       if (
-        ["KeyW", "KeyA", "KeyS", "KeyD", "KeyK", "KeyT", "ShiftLeft", "ShiftRight", "Space"].includes(
+        ["KeyW", "KeyA", "KeyS", "KeyC", "KeyD", "KeyF", "KeyK", "KeyT", "KeyU", "ShiftLeft", "ShiftRight", "Space"].includes(
           event.code,
         )
       ) {
@@ -186,10 +264,27 @@ class NeonTokyo3dScene {
       if (event.code === "KeyK" && !event.repeat) {
         this.kiBurstTimer = 0.45;
       }
+      if (event.code === "KeyC" && !event.repeat && !wasKeyAlreadyDown) {
+        this.cameraView = toggleCameraView(this.cameraView);
+      }
+      if (
+        event.code === "KeyU" &&
+        !event.repeat &&
+        !wasKeyAlreadyDown &&
+        !this.finishingBlast.active &&
+        !this.finishingBlastQueued
+      ) {
+        this.finishingBlastQueued = true;
+        this.playerBlastKeyEvents += 1;
+        this.lastKeyUWasHeld = wasKeyAlreadyDown;
+      }
     });
 
     window.addEventListener("keyup", (event) => {
       this.keys.delete(event.code);
+      if (event.code === "KeyU") {
+        this.keyUUpEvents += 1;
+      }
     });
   }
 
@@ -201,6 +296,7 @@ class NeonTokyo3dScene {
       rotateRight: this.keys.has("KeyD"),
       sprint: this.keys.has("ShiftLeft") || this.keys.has("ShiftRight"),
       jump: this.jumpQueued,
+      fly: this.keys.has("KeyF"),
     };
 
     this.jumpQueued = false;
@@ -210,6 +306,8 @@ class NeonTokyo3dScene {
   update(time) {
     const dt = Math.min((time - this.lastTime) / 1000 || 0, 0.033);
     this.lastTime = time;
+    let playerBlastTriggered = false;
+
     this.player = updatePlayerPhysics3d(
       this.player,
       this.readInput(),
@@ -223,10 +321,100 @@ class NeonTokyo3dScene {
       { ki: this.keys.has("KeyK") || this.kiBurstTimer > 0 },
       dt,
     );
+    if (this.finishingBlastQueued && !this.finishingBlast.active) {
+      this.finishingBlast = triggerFinishingBlast(this.finishingBlast, {
+        level: this.currentLevel,
+        ssjActive: this.superSaiyanActive,
+      });
+      playerBlastTriggered = this.finishingBlast.triggered;
+      this.playerBlastDamagePending = playerBlastTriggered;
+      if (playerBlastTriggered) {
+        this.playerBlastShots += 1;
+      }
+    } else {
+      this.finishingBlast = updateFinishingBlast(this.finishingBlast, dt);
+      if (!this.finishingBlast.active) {
+        this.playerBlastDamagePending = false;
+      }
+    }
+
+    const bossAiResult = updateVegitaAi({
+      boss: this.finalBoss,
+      player: this.player,
+      playerStats: this.playerStats,
+      ai: this.vegitaAi,
+      incomingBlast: this.finishingBlast,
+      environment: this.environment,
+      dt,
+    });
+    this.finalBoss = bossAiResult.boss;
+    this.playerStats = bossAiResult.playerStats;
+    this.vegitaAi = bossAiResult.ai;
+    this.vegitaLastActions = bossAiResult.actions;
+    if (bossAiResult.actions.includes("finishingBlast")) {
+      this.bossBlastShots += 1;
+    }
+    if (bossAiResult.actions.includes("melee")) {
+      this.bossMeleeHits += 1;
+    }
+
+    const playerBlastHit =
+      !bossAiResult.dodgedIncomingAttack &&
+      finishingBlastHitsTarget({
+        blast: this.finishingBlast,
+        attacker: this.player,
+        target: this.finalBoss,
+        environment: this.environment,
+      });
+
+    if (playerBlastTriggered && this.playerBlastDamagePending) {
+      this.finalBoss = applyFinishingBlastDamageToBoss(
+        this.finalBoss,
+        this.finishingBlast,
+        { hit: playerBlastHit },
+      );
+      this.playerBlastDamagePending = false;
+    }
+
+    if (bossAiResult.bossFinishingBlastTriggered) {
+      this.bossFinishingBlastAimOffset = bossAiResult.bossFinishingBlastAimOffset;
+      this.bossFinishingBlast = triggerFinishingBlast(this.bossFinishingBlast, {
+        level: this.finalBoss.level,
+        ssjActive: true,
+      });
+      const bossBlastHit =
+        !bossAiResult.bossFinishingBlastWillMiss &&
+        finishingBlastHitsTarget({
+          blast: this.bossFinishingBlast,
+          attacker: createBossBlastAttacker(this.finalBoss, this.player),
+          target: this.player,
+          environment: this.environment,
+          angleOffset: this.bossFinishingBlastAimOffset,
+        });
+
+      this.playerStats = applyFinishingBlastDamageToPlayer(
+        this.playerStats,
+        this.bossFinishingBlast,
+        { hit: bossBlastHit },
+      );
+      if (bossBlastHit) {
+        this.bossBlastHits += 1;
+      } else {
+        this.bossBlastMisses += 1;
+      }
+    } else {
+      this.bossFinishingBlast = updateFinishingBlast(this.bossFinishingBlast, dt);
+    }
+
     this.torchQueued = false;
+    this.finishingBlastQueued = false;
     this.syncPlayerMesh();
     this.syncTorch();
     this.syncKiEffects();
+    this.syncFinishingBlast();
+    this.syncBoss();
+    this.syncBossFinishingBlast();
+    this.syncHud();
     this.updateCamera(dt);
     this.renderer.render(this.scene, this.camera);
     this.animationFrame = requestAnimationFrame((nextTime) => this.update(nextTime));
@@ -257,22 +445,83 @@ class NeonTokyo3dScene {
     this.kiRig.light.intensity = visualActive ? 3 + charge * 12 : 0;
   }
 
+  syncFinishingBlast() {
+    syncFinishingBlastRig(this.finishingBlastRig, this.finishingBlast);
+  }
+
+  syncBossFinishingBlast() {
+    syncFinishingBlastRig(this.bossFinishingBlastRig, this.bossFinishingBlast);
+    this.bossFinishingBlastRig.group.rotation.y = THREE.MathUtils.degToRad(
+      this.bossFinishingBlastAimOffset,
+    );
+  }
+
+  syncBoss() {
+    const { position, defeated } = this.finalBoss;
+    const aimAngle = Math.atan2(
+      this.finalBoss.position.x - this.player.x,
+      this.finalBoss.position.z - this.player.z,
+    );
+
+    this.finalBossGroup.position.set(position.x, position.y, position.z);
+    this.finalBossGroup.rotation.y = aimAngle;
+    this.finalBossGroup.visible = true;
+    this.finalBossGroup.scale.setScalar(defeated ? 0.82 : 1);
+    this.finalBossGroup.traverse((child) => {
+      if (child.material?.transparent) {
+        child.material.opacity = defeated ? 0.35 : 1;
+      }
+    });
+  }
+
+  syncHud() {
+    const playerRatio = this.playerStats.health / this.playerStats.maxHealth;
+    const bossRatio = this.finalBoss.health / this.finalBoss.maxHealth;
+
+    this.playerHealthText.textContent = `${this.playerStats.health}/${this.playerStats.maxHealth}`;
+    this.bossHealthText.textContent = `${this.finalBoss.health}/${this.finalBoss.maxHealth}`;
+    this.playerHealthFill.style.transform = `scaleX(${playerRatio})`;
+    this.bossHealthFill.style.transform = `scaleX(${bossRatio})`;
+    this.container.dataset.debugState = JSON.stringify({
+      playerHealth: this.playerStats.health,
+      bossHealth: this.finalBoss.health,
+      playerBlastKeyEvents: this.playerBlastKeyEvents,
+      playerBlastShots: this.playerBlastShots,
+      keyUUpEvents: this.keyUUpEvents,
+      keyUDown: this.keys.has("KeyU"),
+      lastKeyUWasHeld: this.lastKeyUWasHeld,
+      bossBlastShots: this.bossBlastShots,
+      bossBlastHits: this.bossBlastHits,
+      bossBlastMisses: this.bossBlastMisses,
+      bossMeleeHits: this.bossMeleeHits,
+      bossFinishingBlastAimOffset: this.bossFinishingBlastAimOffset,
+      bossFinishingBlastCooldown: this.vegitaAi.finishingBlastCooldown,
+      cameraView: this.cameraView.mode,
+      vegitaActions: this.vegitaLastActions,
+    });
+  }
+
   updateCamera(dt) {
-    const angle = THREE.MathUtils.degToRad(this.player.angle);
-    const forward = new THREE.Vector3(Math.sin(angle), 0, -Math.cos(angle));
-    const target = new THREE.Vector3(
-      this.player.x + forward.x * 1.4,
-      1.35 + this.player.y * 0.35,
-      this.player.z + forward.z * 1.4,
-    );
+    const rig = getCameraRig({
+      cameraView: this.cameraView,
+      player: this.player,
+    });
+    const target = new THREE.Vector3(rig.target.x, rig.target.y, rig.target.z);
     const desiredPosition = new THREE.Vector3(
-      this.player.x - forward.x * 5.8,
-      4.2 + this.player.y * 0.25,
-      this.player.z - forward.z * 5.8,
+      rig.position.x,
+      rig.position.y,
+      rig.position.z,
     );
+
+    if (this.camera.fov !== rig.fov) {
+      this.camera.fov = rig.fov;
+      this.camera.updateProjectionMatrix();
+    }
 
     this.camera.position.lerp(desiredPosition, Math.min(1, dt * 8));
     this.camera.lookAt(target);
+    this.playerGroup.visible = rig.showFullPlayerModel;
+    this.firstPersonArmsRig.group.visible = !rig.showFullPlayerModel;
   }
 
   resize() {
@@ -292,6 +541,20 @@ class NeonTokyo3dScene {
           y: this.player.y,
           z: this.player.z,
           angle: this.player.angle,
+          radius: this.player.radius,
+          hitboxHeight: this.player.hitboxHeight,
+          health: this.playerStats.health,
+          maxHealth: this.playerStats.maxHealth,
+        },
+        finalBoss: {
+          name: this.finalBoss.name,
+          health: this.finalBoss.health,
+          maxHealth: this.finalBoss.maxHealth,
+          defeated: this.finalBoss.defeated,
+          x: this.finalBoss.position.x,
+          z: this.finalBoss.position.z,
+          radius: this.finalBoss.radius,
+          hitboxHeight: this.finalBoss.hitboxHeight,
         },
         inventory: {
           activeItem: this.inventory.activeItem,
@@ -301,6 +564,26 @@ class NeonTokyo3dScene {
           charge: this.kiEffects.charge,
           visualActive: this.kiEffects.visualActive,
           projectileReady: this.kiEffects.projectileReady,
+        },
+        finishingBlast: {
+          active: this.finishingBlast.active,
+          beamLength: this.finishingBlast.beamLength,
+          damagePending: this.playerBlastDamagePending,
+          canUse: this.currentLevel === 10 && this.superSaiyanActive,
+        },
+        bossFinishingBlast: {
+          active: this.bossFinishingBlast.active,
+          beamLength: this.bossFinishingBlast.beamLength,
+          aimOffset: this.bossFinishingBlastAimOffset,
+        },
+        cameraView: {
+          mode: this.cameraView.mode,
+        },
+        vegitaAi: {
+          attackCooldown: this.vegitaAi.attackCooldown,
+          dodgeCooldown: this.vegitaAi.dodgeCooldown,
+          finishingBlastCooldown: this.vegitaAi.finishingBlastCooldown,
+          lastActions: this.vegitaLastActions,
         },
         obstacleCount: this.environment.obstacles.length,
         buildingCount: this.environment.buildings.length,
@@ -353,6 +636,39 @@ class NeonTokyo3dScene {
   }
 }
 
+function createBossBlastAttacker(boss, player) {
+  const position = boss.position;
+
+  return {
+    x: position.x,
+    y: position.y,
+    z: position.z,
+    angle: angleToward(position, player),
+  };
+}
+
+function angleToward(from, to) {
+  return THREE.MathUtils.radToDeg(
+    Math.atan2(to.x - from.x, -(to.z - from.z)),
+  );
+}
+
+function syncFinishingBlastRig(rig, blast) {
+  const { active, beamLength, opacity } = blast;
+  const length = Math.max(beamLength, 0.01);
+
+  rig.group.visible = active;
+  rig.beam.scale.y = length;
+  rig.beam.position.z = -1.1 - length / 2;
+  rig.core.material.opacity = opacity;
+  rig.beam.material.opacity = opacity * 0.58;
+  rig.impact.position.z = -1.1 - length;
+  rig.impact.scale.setScalar(0.5 + opacity * 1.3);
+  rig.impact.material.opacity = opacity * 0.85;
+  rig.light.intensity = active ? 28 * opacity : 0;
+  rig.light.position.z = -1.1 - Math.min(length, 10);
+}
+
 function createStreet(world) {
   const group = new THREE.Group();
   const streetWidth = world.streetWidth;
@@ -361,8 +677,8 @@ function createStreet(world) {
     new THREE.PlaneGeometry(streetWidth, streetLength),
     new THREE.MeshStandardMaterial({
       color: palette.street,
-      metalness: 0.42,
-      roughness: 0.18,
+      metalness: 0.18,
+      roughness: 0.48,
     }),
   );
   street.rotation.x = -Math.PI / 2;
@@ -370,9 +686,9 @@ function createStreet(world) {
   group.add(street);
 
   const sidewalkMaterial = new THREE.MeshStandardMaterial({
-    color: 0x22283a,
-    metalness: 0.2,
-    roughness: 0.35,
+    color: 0xb8c0ca,
+    metalness: 0.05,
+    roughness: 0.56,
   });
 
   for (const x of [-(streetWidth / 2 + 1.15), streetWidth / 2 + 1.15]) {
@@ -383,6 +699,48 @@ function createStreet(world) {
     sidewalk.position.set(x, 0.08, 0);
     sidewalk.receiveShadow = true;
     group.add(sidewalk);
+  }
+
+  return group;
+}
+
+function createGrassPatches(grassPatches) {
+  const group = new THREE.Group();
+  const grassMaterial = new THREE.MeshStandardMaterial({
+    color: 0x5dbb63,
+    roughness: 0.82,
+    metalness: 0.02,
+  });
+  const bladeMaterial = new THREE.MeshBasicMaterial({
+    color: 0x7edb76,
+    transparent: true,
+    opacity: 0.65,
+  });
+
+  for (const patch of grassPatches) {
+    const grass = new THREE.Mesh(
+      new THREE.PlaneGeometry(patch.width, patch.depth),
+      grassMaterial,
+    );
+    grass.rotation.x = -Math.PI / 2;
+    grass.position.set(patch.x, 0.045, patch.z);
+    grass.receiveShadow = true;
+    group.add(grass);
+
+    for (let index = 0; index < 5; index += 1) {
+      const blade = new THREE.Mesh(
+        new THREE.PlaneGeometry(patch.width * 0.86, 0.08),
+        bladeMaterial,
+      );
+      blade.rotation.x = -Math.PI / 2;
+      blade.rotation.z = index % 2 === 0 ? 0.04 : -0.04;
+      blade.position.set(
+        patch.x,
+        0.06,
+        patch.z - patch.depth * 0.36 + index * patch.depth * 0.18,
+      );
+      group.add(blade);
+    }
   }
 
   return group;
@@ -405,12 +763,57 @@ function createLaneMarkers(world) {
   return group;
 }
 
+function createStreetLights(streetLights) {
+  const group = new THREE.Group();
+  const poleMaterial = new THREE.MeshStandardMaterial({
+    color: 0x30394e,
+    metalness: 0.45,
+    roughness: 0.34,
+  });
+  const bulbMaterial = new THREE.MeshBasicMaterial({
+    color: 0xfff1ad,
+  });
+
+  for (const streetLight of streetLights) {
+    const pole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.055, 0.08, streetLight.height, 10),
+      poleMaterial,
+    );
+    pole.position.set(streetLight.x, streetLight.height / 2, streetLight.z);
+    pole.castShadow = true;
+    group.add(pole);
+
+    const armDirection = streetLight.x < 0 ? 1 : -1;
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.08, 0.08), poleMaterial);
+    arm.position.set(
+      streetLight.x + armDirection * 0.62,
+      streetLight.height - 0.22,
+      streetLight.z,
+    );
+    group.add(arm);
+
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 12), bulbMaterial);
+    bulb.position.set(
+      streetLight.x + armDirection * 1.25,
+      streetLight.height - 0.34,
+      streetLight.z,
+    );
+    group.add(bulb);
+
+    const light = new THREE.PointLight(0xffdf8a, 2.15, streetLight.radius, 1.35);
+    light.position.copy(bulb.position);
+    group.add(light);
+  }
+
+  return group;
+}
+
 function createMoon() {
   const moon = new THREE.Mesh(
-    new THREE.SphereGeometry(0.85, 32, 32),
-    new THREE.MeshBasicMaterial({ color: 0xe7ecff }),
+    new THREE.SphereGeometry(1.05, 32, 32),
+    new THREE.MeshBasicMaterial({ color: palette.moon }),
   );
-  moon.position.set(7.5, 10.5, -12);
+  moon.position.set(-10, 15, -18);
   return moon;
 }
 
@@ -587,12 +990,37 @@ function createHitboxOutline(hitbox) {
   );
 }
 
+function createHealthPanel(label, valueElement, fillElement) {
+  const panel = document.createElement("div");
+  panel.className = "health-panel";
+
+  const labelRow = document.createElement("div");
+  labelRow.className = "health-label";
+
+  const name = document.createElement("span");
+  name.textContent = label;
+  labelRow.append(name, valueElement);
+
+  const track = document.createElement("div");
+  track.className = "health-track";
+  fillElement.className = "health-fill";
+  track.append(fillElement);
+
+  panel.append(labelRow, track);
+  return panel;
+}
+
 function createAnimePlayer() {
   const group = new THREE.Group();
   const giMaterial = new THREE.MeshStandardMaterial({ color: 0xff7438, roughness: 0.42 });
   const blueMaterial = new THREE.MeshStandardMaterial({ color: 0x1d36d8, roughness: 0.45 });
   const skinMaterial = new THREE.MeshStandardMaterial({ color: 0xf1b58d, roughness: 0.5 });
-  const hairMaterial = new THREE.MeshStandardMaterial({ color: 0x08090f, roughness: 0.6 });
+  const hairMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffd84d,
+    emissive: 0xffc93a,
+    emissiveIntensity: 0.35,
+    roughness: 0.45,
+  });
 
   const legs = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.82, 0.38), blueMaterial);
   legs.position.y = 0.42;
@@ -603,6 +1031,26 @@ function createAnimePlayer() {
   torso.position.y = 1.12;
   torso.castShadow = true;
   group.add(torso);
+
+  for (const side of [-1, 1]) {
+    const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.58, 0.22), giMaterial);
+    upperArm.position.set(side * 0.52, 1.18, -0.06);
+    upperArm.rotation.z = side * -0.18;
+    upperArm.castShadow = true;
+    group.add(upperArm);
+
+    const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.62), skinMaterial);
+    forearm.position.set(side * 0.48, 1.05, -0.42);
+    forearm.rotation.x = -0.34;
+    forearm.rotation.z = side * -0.12;
+    forearm.castShadow = true;
+    group.add(forearm);
+
+    const fist = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 12), skinMaterial);
+    fist.position.set(side * 0.48, 0.98, -0.78);
+    fist.castShadow = true;
+    group.add(fist);
+  }
 
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 20, 18), skinMaterial);
   head.position.y = 1.74;
@@ -641,6 +1089,121 @@ function createAnimePlayer() {
   facing.rotation.x = -Math.PI / 2;
   facing.position.set(0, 1.18, -0.55);
   group.add(facing);
+
+  return group;
+}
+
+function createFirstPersonArmsRig() {
+  const group = new THREE.Group();
+  group.visible = false;
+  group.position.set(0, -0.5, -0.95);
+
+  const sleeveMaterial = new THREE.MeshStandardMaterial({
+    color: 0xff7438,
+    roughness: 0.42,
+  });
+  const skinMaterial = new THREE.MeshStandardMaterial({
+    color: 0xf1b58d,
+    roughness: 0.5,
+  });
+
+  for (const side of [-1, 1]) {
+    const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.54), sleeveMaterial);
+    sleeve.position.set(side * 0.34, -0.08, 0);
+    sleeve.rotation.x = -0.28;
+    sleeve.rotation.z = side * 0.2;
+    group.add(sleeve);
+
+    const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.18, 0.58), skinMaterial);
+    forearm.position.set(side * 0.32, -0.1, -0.42);
+    forearm.rotation.x = -0.22;
+    forearm.rotation.z = side * 0.16;
+    group.add(forearm);
+
+    const fist = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 12), skinMaterial);
+    fist.position.set(side * 0.3, -0.11, -0.78);
+    group.add(fist);
+  }
+
+  return { group };
+}
+
+function createVegitaBoss() {
+  const group = new THREE.Group();
+  const armorMaterial = new THREE.MeshStandardMaterial({
+    color: 0xf3f4f6,
+    roughness: 0.36,
+    metalness: 0.12,
+  });
+  const suitMaterial = new THREE.MeshStandardMaterial({
+    color: 0x17308f,
+    roughness: 0.44,
+  });
+  const gloveMaterial = new THREE.MeshStandardMaterial({
+    color: 0xf6f4ff,
+    roughness: 0.38,
+  });
+  const skinMaterial = new THREE.MeshStandardMaterial({
+    color: 0xf0b28c,
+    roughness: 0.5,
+  });
+  const hairMaterial = new THREE.MeshStandardMaterial({
+    color: 0x101321,
+    roughness: 0.56,
+  });
+
+  const legs = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.94, 0.48), suitMaterial);
+  legs.position.y = 0.48;
+  legs.castShadow = true;
+  group.add(legs);
+
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.9, 0.58), suitMaterial);
+  torso.position.y = 1.25;
+  torso.castShadow = true;
+  group.add(torso);
+
+  const armor = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.78, 0.66), armorMaterial);
+  armor.position.y = 1.32;
+  armor.castShadow = true;
+  group.add(armor);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 20, 18), skinMaterial);
+  head.position.y = 1.92;
+  head.castShadow = true;
+  group.add(head);
+
+  for (let index = 0; index < 7; index += 1) {
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.72, 8), hairMaterial);
+    spike.position.set((index - 3) * 0.1, 2.22, -0.02 + Math.abs(index - 3) * 0.035);
+    spike.rotation.z = (index - 3) * -0.18;
+    spike.castShadow = true;
+    group.add(spike);
+  }
+
+  for (const x of [-0.68, 0.68]) {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.72, 0.24), suitMaterial);
+    arm.position.set(x, 1.26, 0);
+    arm.castShadow = true;
+    group.add(arm);
+
+    const glove = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), gloveMaterial);
+    glove.position.set(x, 0.84, -0.03);
+    glove.castShadow = true;
+    group.add(glove);
+  }
+
+  const aura = new THREE.Mesh(
+    new THREE.RingGeometry(0.88, 1.05, 36),
+    new THREE.MeshBasicMaterial({
+      color: palette.red,
+      transparent: true,
+      opacity: 0.32,
+      side: THREE.DoubleSide,
+    }),
+  );
+  aura.rotation.x = Math.PI / 2;
+  aura.position.y = 0.06;
+  group.add(aura);
 
   return group;
 }
@@ -698,6 +1261,55 @@ function createKiRig() {
   group.add(light);
 
   return { group, aura, ring, light };
+}
+
+function createFinishingBlastRig() {
+  const group = new THREE.Group();
+  group.visible = false;
+  group.position.set(0, 1.22, -0.58);
+
+  const core = new THREE.Mesh(
+    new THREE.SphereGeometry(0.32, 24, 18),
+    new THREE.MeshBasicMaterial({
+      color: palette.white,
+      transparent: true,
+      opacity: 1,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  group.add(core);
+
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.62, 0.18, 1, 36, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: palette.yellow,
+      transparent: true,
+      opacity: 0.58,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+  );
+  beam.rotation.x = Math.PI / 2;
+  group.add(beam);
+
+  const impact = new THREE.Mesh(
+    new THREE.SphereGeometry(0.6, 28, 18),
+    new THREE.MeshBasicMaterial({
+      color: palette.cyan,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  group.add(impact);
+
+  const light = new THREE.PointLight(palette.yellow, 0, 20, 1.7);
+  group.add(light);
+
+  return { group, core, beam, impact, light };
 }
 
 function createTorchRig() {

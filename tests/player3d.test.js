@@ -68,6 +68,17 @@ describe("3D rotation-based player physics", () => {
     expect(landed.y).toBe(0);
   });
 
+  it("flies upward while F is held and descends after release", () => {
+    const player = createPlayer3d({ x: 0, y: 0, z: 0 });
+    const flying = updatePlayerPhysics3d(player, { fly: true }, 0.5, emptyEnvironment);
+    const descending = updatePlayerPhysics3d(flying, {}, 0.25, emptyEnvironment);
+
+    expect(flying.isFlying).toBe(true);
+    expect(flying.y).toBeGreaterThan(player.y);
+    expect(flying.y).toBeLessThanOrEqual(flying.maxFlightHeight);
+    expect(descending.y).toBeLessThan(flying.y);
+  });
+
   it("cannot move through cars or trees in the 3D Tokyo street", () => {
     const environment = createNeonTokyoEnvironment3d();
     const car = environment.obstacles.find((obstacle) => obstacle.type === "car");

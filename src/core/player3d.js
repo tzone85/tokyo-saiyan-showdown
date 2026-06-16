@@ -9,6 +9,11 @@ const DEFAULT_PLAYER = {
   walkSpeed: 5.8,
   sprintMultiplier: 1.85,
   rotationSpeed: 360,
+  isFlying: false,
+  flySpeed: 5.8,
+  fallSpeed: 5.2,
+  maxFlightHeight: 8,
+  hitboxHeight: 2.2,
   isJumping: false,
   jumpElapsed: 0,
   jumpDuration: 0.45,
@@ -27,22 +32,22 @@ export function updatePlayerPhysics3d(player, input = {}, dt, environment) {
     ...player,
     angle: updateAngle(player.angle, input, dt, player.rotationSpeed),
   };
-  const jumping = updateJump(rotated, input, dt);
+  const vertical = updateVertical(rotated, input, dt);
   const direction = movementDirection(input);
 
   if (direction === 0) {
-    return jumping;
+    return vertical;
   }
 
-  const speed = jumping.walkSpeed * (input.sprint ? jumping.sprintMultiplier : 1);
-  const radians = degreesToRadians(jumping.angle);
+  const speed = vertical.walkSpeed * (input.sprint ? vertical.sprintMultiplier : 1);
+  const radians = degreesToRadians(vertical.angle);
   const delta = {
     x: Math.sin(radians) * speed * direction * dt,
     z: -Math.cos(radians) * speed * direction * dt,
   };
 
   return moveDiscEntity3d(
-    jumping,
+    vertical,
     delta,
     environment.obstacles,
     environment.world.bounds,
@@ -60,6 +65,36 @@ function updateAngle(angle, input, dt, rotationSpeed) {
 
 function movementDirection(input) {
   return (input.forward ? 1 : 0) - (input.back ? 1 : 0);
+}
+
+function updateVertical(player, input, dt) {
+  if (input.fly) {
+    return {
+      ...player,
+      y: Math.min(player.maxFlightHeight, player.y + player.flySpeed * dt),
+      isFlying: true,
+      isJumping: false,
+      jumpElapsed: 0,
+    };
+  }
+
+  if (player.isFlying || (!player.isJumping && player.y > 0)) {
+    return descend(player, dt);
+  }
+
+  return updateJump(player, input, dt);
+}
+
+function descend(player, dt) {
+  const y = Math.max(0, player.y - player.fallSpeed * dt);
+
+  return {
+    ...player,
+    y,
+    isFlying: y > 0,
+    isJumping: false,
+    jumpElapsed: 0,
+  };
 }
 
 function updateJump(player, input, dt) {
