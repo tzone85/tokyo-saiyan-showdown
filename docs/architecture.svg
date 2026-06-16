@@ -1,0 +1,213 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 760" font-family="Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+  <defs>
+    <style>
+      .bg { fill: #061023; }
+      .title { fill: #f6f4ff; font-size: 22px; font-weight: 700; }
+      .subtitle { fill: #9aa9c6; font-size: 12px; }
+      .col-header { fill: #f6f4ff; font-size: 14px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+      .node-label { fill: #f6f4ff; font-size: 13px; font-weight: 600; }
+      .node-sub { fill: #c7d2e8; font-size: 11px; }
+      .pipe-label { fill: #9aa9c6; font-size: 11px; font-style: italic; }
+      .legend { fill: #c7d2e8; font-size: 12px; }
+    </style>
+    <linearGradient id="logic-fill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#103a44" />
+      <stop offset="100%" stop-color="#0a2730" />
+    </linearGradient>
+    <linearGradient id="scene-fill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3a1b46" />
+      <stop offset="100%" stop-color="#231030" />
+    </linearGradient>
+    <linearGradient id="render-fill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1c2a4a" />
+      <stop offset="100%" stop-color="#101a32" />
+    </linearGradient>
+    <linearGradient id="orphan-fill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2a2030" />
+      <stop offset="100%" stop-color="#1a1320" />
+    </linearGradient>
+    <marker id="arrow-cyan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#0eb8d8" />
+    </marker>
+    <marker id="arrow-pink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#ff6ab8" />
+    </marker>
+    <marker id="arrow-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6c7a99" />
+    </marker>
+  </defs>
+
+  <rect class="bg" width="100%" height="100%" />
+
+  <text x="40" y="44" class="title">Tokyo Saiyan Showdown — Architecture</text>
+  <text x="40" y="64" class="subtitle">Pure game logic on the right is decoupled from rendering on the left — that boundary is the future netcode seam.</text>
+
+  <!-- Column headers -->
+  <text x="170" y="110" class="col-header" text-anchor="middle">Browser &amp; Render</text>
+  <text x="540" y="110" class="col-header" text-anchor="middle">Scene Orchestrator</text>
+  <text x="900" y="110" class="col-header" text-anchor="middle">Game Logic (Pure)</text>
+
+  <!-- LEFT COLUMN: Browser / Render -->
+  <g>
+    <!-- index.html -->
+    <rect x="60" y="130" width="220" height="58" rx="6" fill="url(#render-fill)" stroke="#0eb8d8" stroke-width="1.5" />
+    <text x="170" y="155" class="node-label" text-anchor="middle">index.html</text>
+    <text x="170" y="174" class="node-sub" text-anchor="middle">#game container + HUD overlay</text>
+
+    <!-- main.js -->
+    <rect x="60" y="208" width="220" height="48" rx="6" fill="url(#render-fill)" stroke="#0eb8d8" stroke-width="1.5" />
+    <text x="170" y="232" class="node-label" text-anchor="middle">src/main.js</text>
+    <text x="170" y="248" class="node-sub" text-anchor="middle">entry → startNeonTokyo3dScene</text>
+
+    <!-- Three.js renderer -->
+    <rect x="60" y="290" width="220" height="58" rx="6" fill="url(#render-fill)" stroke="#0eb8d8" stroke-width="1.5" />
+    <text x="170" y="315" class="node-label" text-anchor="middle">Three.js</text>
+    <text x="170" y="334" class="node-sub" text-anchor="middle">WebGLRenderer · meshes · lights</text>
+
+    <!-- HUD DOM -->
+    <rect x="60" y="368" width="220" height="58" rx="6" fill="url(#render-fill)" stroke="#0eb8d8" stroke-width="1.5" />
+    <text x="170" y="392" class="node-label" text-anchor="middle">HUD (DOM overlay)</text>
+    <text x="170" y="411" class="node-sub" text-anchor="middle">health bars · inventory · title</text>
+
+    <!-- Input -->
+    <rect x="60" y="446" width="220" height="58" rx="6" fill="url(#render-fill)" stroke="#0eb8d8" stroke-width="1.5" />
+    <text x="170" y="470" class="node-label" text-anchor="middle">Input</text>
+    <text x="170" y="489" class="node-sub" text-anchor="middle">keyboard · touch → input frame</text>
+  </g>
+
+  <!-- MIDDLE: Scene orchestrator -->
+  <g>
+    <rect x="400" y="200" width="280" height="320" rx="10" fill="url(#scene-fill)" stroke="#ff6ab8" stroke-width="2" />
+    <text x="540" y="232" class="node-label" text-anchor="middle">NeonTokyo3dScene</text>
+    <text x="540" y="250" class="node-sub" text-anchor="middle">requestAnimationFrame game loop</text>
+
+    <line x1="420" y1="270" x2="660" y2="270" stroke="#ff6ab8" stroke-opacity="0.35" />
+    <text x="540" y="292" class="node-sub" text-anchor="middle">each frame:</text>
+    <text x="540" y="312" class="node-sub" text-anchor="middle">1. read input</text>
+    <text x="540" y="330" class="node-sub" text-anchor="middle">2. dt = now − lastTime</text>
+    <text x="540" y="348" class="node-sub" text-anchor="middle">3. call pure logic with (state, input, dt)</text>
+    <text x="540" y="366" class="node-sub" text-anchor="middle">4. apply returned state to meshes</text>
+    <text x="540" y="384" class="node-sub" text-anchor="middle">5. renderer.render(scene, camera)</text>
+
+    <line x1="420" y1="408" x2="660" y2="408" stroke="#ff6ab8" stroke-opacity="0.35" />
+    <text x="540" y="432" class="node-sub" text-anchor="middle">owns: THREE.Scene · camera rig</text>
+    <text x="540" y="450" class="node-sub" text-anchor="middle">meshes · materials · HUD elements</text>
+    <text x="540" y="468" class="node-sub" text-anchor="middle">queued input flags</text>
+    <text x="540" y="496" class="node-sub" text-anchor="middle">(the only impure part of the codebase)</text>
+  </g>
+
+  <!-- RIGHT COLUMN: Pure logic modules -->
+  <g>
+    <!-- player3d -->
+    <rect x="780" y="130" width="280" height="44" rx="6" fill="url(#logic-fill)" stroke="#0eb8d8" stroke-width="1.5" />
+    <text x="800" y="158" class="node-label">player3d</text>
+    <text x="1040" y="158" class="node-sub" text-anchor="end">move · jump · fly · descend</text>
+
+    <!-- bossAi -->
+    <rect x="780" y="184" width="280" height="44" rx="6" fill="url(#logic-fill)" stroke="#0eb8d8" stroke-width="1.5" />
+    <text x="800" y="212" class="node-label">bossAi</text>
+    <text x="1040" y="212" class="node-sub" text-anchor="end">Vegita: dodge · melee · blast</text>
+
+    <!-- bossCombat -->
+    <rect x="780" y="238" width="280" height="44" rx="6" fill="url(#logic-fill)" stroke="#0eb8d8" stroke-width="1.5" />
+    <text x="800" y="266" class="node-label">bossCombat</text>
+    <text x="1040" y="266" class="node-sub" text-anchor="end">HP, damage application</text>
+
+    <!-- finishingBlast -->
+    <rect x="780" y="292" width="280" height="44" rx="6" fill="url(#logic-fill)" stroke="#0eb8d8" stroke-width="1.5" />
+    <text x="800" y="320" class="node-label">finishingBlast</text>
+    <text x="1040" y="320" class="node-sub" text-anchor="end">charge · beam · path test</text>
+
+    <!-- environment3d -->
+    <rect x="780" y="346" width="280" height="44" rx="6" fill="url(#logic-fill)" stroke="#0eb8d8" stroke-width="1.5" />
+    <text x="800" y="374" class="node-label">environment3d</text>
+    <text x="1040" y="374" class="node-sub" text-anchor="end">city · buildings · cover · lights</text>
+
+    <!-- cameraView -->
+    <rect x="780" y="400" width="280" height="44" rx="6" fill="url(#logic-fill)" stroke="#0eb8d8" stroke-width="1.5" />
+    <text x="800" y="428" class="node-label">cameraView</text>
+    <text x="1040" y="428" class="node-sub" text-anchor="end">3rd-person / cinematic rig</text>
+
+    <!-- inventory -->
+    <rect x="780" y="454" width="280" height="44" rx="6" fill="url(#logic-fill)" stroke="#0eb8d8" stroke-width="1.5" />
+    <text x="800" y="482" class="node-label">inventory</text>
+    <text x="1040" y="482" class="node-sub" text-anchor="end">torch slot · pickup state</text>
+
+    <!-- kiEffects -->
+    <rect x="780" y="508" width="280" height="44" rx="6" fill="url(#logic-fill)" stroke="#0eb8d8" stroke-width="1.5" />
+    <text x="800" y="536" class="node-label">kiEffects</text>
+    <text x="1040" y="536" class="node-sub" text-anchor="end">aura · SSJ visual state</text>
+
+    <!-- collision3d -->
+    <rect x="780" y="562" width="280" height="44" rx="6" fill="url(#logic-fill)" stroke="#0eb8d8" stroke-width="1.5" />
+    <text x="800" y="590" class="node-label">collision3d</text>
+    <text x="1040" y="590" class="node-sub" text-anchor="end">disc move · projectile path</text>
+  </g>
+
+  <!-- Connections: index.html → main.js -->
+  <line x1="170" y1="188" x2="170" y2="208" stroke="#0eb8d8" stroke-width="1.5" marker-end="url(#arrow-cyan)" />
+
+  <!-- main.js → scene -->
+  <line x1="280" y1="232" x2="400" y2="280" stroke="#ff6ab8" stroke-width="1.8" marker-end="url(#arrow-pink)" />
+  <text x="335" y="248" class="pipe-label">start()</text>
+
+  <!-- scene → Three.js -->
+  <line x1="400" y1="340" x2="280" y2="319" stroke="#0eb8d8" stroke-width="1.5" marker-end="url(#arrow-cyan)" />
+  <text x="335" y="335" class="pipe-label">render</text>
+
+  <!-- scene → HUD -->
+  <line x1="400" y1="395" x2="280" y2="395" stroke="#0eb8d8" stroke-width="1.5" marker-end="url(#arrow-cyan)" />
+  <text x="335" y="386" class="pipe-label">apply HP %</text>
+
+  <!-- Input → scene -->
+  <line x1="280" y1="475" x2="400" y2="450" stroke="#0eb8d8" stroke-width="1.5" marker-end="url(#arrow-cyan)" />
+  <text x="335" y="475" class="pipe-label">input frame</text>
+
+  <!-- Scene → logic modules (one bundled arrow per logical group) -->
+  <line x1="680" y1="280" x2="780" y2="152" stroke="#0eb8d8" stroke-width="1.4" marker-end="url(#arrow-cyan)" />
+  <line x1="680" y1="295" x2="780" y2="206" stroke="#0eb8d8" stroke-width="1.4" marker-end="url(#arrow-cyan)" />
+  <line x1="680" y1="310" x2="780" y2="260" stroke="#0eb8d8" stroke-width="1.4" marker-end="url(#arrow-cyan)" />
+  <line x1="680" y1="325" x2="780" y2="314" stroke="#0eb8d8" stroke-width="1.4" marker-end="url(#arrow-cyan)" />
+  <line x1="680" y1="395" x2="780" y2="368" stroke="#0eb8d8" stroke-width="1.4" marker-end="url(#arrow-cyan)" />
+  <line x1="680" y1="430" x2="780" y2="422" stroke="#0eb8d8" stroke-width="1.4" marker-end="url(#arrow-cyan)" />
+  <line x1="680" y1="465" x2="780" y2="476" stroke="#0eb8d8" stroke-width="1.4" marker-end="url(#arrow-cyan)" />
+  <line x1="680" y1="490" x2="780" y2="530" stroke="#0eb8d8" stroke-width="1.4" marker-end="url(#arrow-cyan)" />
+  <text x="720" y="280" class="pipe-label">state, input, dt</text>
+
+  <!-- logic modules → collision3d (internal) -->
+  <path d="M 920 174 C 760 580, 760 580, 920 562" fill="none" stroke="#6c7a99" stroke-width="1" stroke-dasharray="3,3" />
+  <path d="M 920 228 C 760 590, 760 590, 920 565" fill="none" stroke="#6c7a99" stroke-width="1" stroke-dasharray="3,3" />
+  <path d="M 920 336 C 760 600, 760 600, 920 568" fill="none" stroke="#6c7a99" stroke-width="1" stroke-dasharray="3,3" />
+  <text x="752" y="572" class="pipe-label">uses</text>
+
+  <!-- Orphaned 2D sandbox -->
+  <g>
+    <rect x="40" y="600" width="700" height="125" rx="8" fill="url(#orphan-fill)" stroke="#6c7a99" stroke-width="1" stroke-dasharray="5,4" />
+    <text x="60" y="628" class="col-header" fill="#9aa9c6">2D sandbox (orphaned — not in production bundle)</text>
+    <text x="60" y="652" class="node-sub">NeonTokyoScene (Phaser) · environment.js · player.js · collision.js</text>
+    <text x="60" y="672" class="node-sub">Ahlumile's earlier 2D iteration before he went full 3D. Kept for history; tests still run.</text>
+    <text x="60" y="700" class="node-sub">Not imported by main.js — tree-shaken out of the production bundle.</text>
+  </g>
+
+  <!-- Future netcode seam callout -->
+  <g>
+    <rect x="780" y="640" width="300" height="90" rx="8" fill="none" stroke="#ffd54a" stroke-width="1.4" stroke-dasharray="6,4" />
+    <text x="800" y="666" class="col-header" fill="#ffd54a">Future netcode seam</text>
+    <text x="800" y="688" class="node-sub">Pure logic modules take (state, input, dt) and</text>
+    <text x="800" y="704" class="node-sub">return new state — deterministic given a seeded RNG.</text>
+    <text x="800" y="720" class="node-sub">A server can replay them lockstep for multiplayer.</text>
+  </g>
+
+  <!-- Legend -->
+  <g transform="translate(40, 738)">
+    <rect width="14" height="14" fill="url(#logic-fill)" stroke="#0eb8d8" />
+    <text x="20" y="12" class="legend">Pure logic</text>
+    <rect x="120" width="14" height="14" fill="url(#scene-fill)" stroke="#ff6ab8" />
+    <text x="140" y="12" class="legend">Orchestrator</text>
+    <rect x="250" width="14" height="14" fill="url(#render-fill)" stroke="#0eb8d8" />
+    <text x="270" y="12" class="legend">Browser / Render</text>
+    <rect x="400" width="14" height="14" fill="url(#orphan-fill)" stroke="#6c7a99" stroke-dasharray="3,2" />
+    <text x="420" y="12" class="legend">Orphaned</text>
+  </g>
+</svg>
