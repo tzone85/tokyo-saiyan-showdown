@@ -16,6 +16,12 @@ import {
 } from "../core/bossAi.js";
 import { createNeonTokyoEnvironment3d } from "../core/environment3d.js";
 import {
+  GAME_PHASES,
+  createGameState,
+  isGameplayActive,
+  transitionGameState,
+} from "../core/gameState.js";
+import {
   createFinishingBlast,
   finishingBlastHitsTarget,
   triggerFinishingBlast,
@@ -63,6 +69,8 @@ class NeonTokyo3dScene {
     this.vegitaAi = createVegitaAiState();
     this.player = createPlayer3d();
     this.cameraView = createCameraView();
+    this.gameState = createGameState();
+    this.debugMode = detectDebugMode();
     this.keys = new Set();
     this.jumpQueued = false;
     this.torchQueued = false;
@@ -92,8 +100,10 @@ class NeonTokyo3dScene {
     this.createFinalBoss();
     this.createInventoryHud();
     this.createHud();
+    this.createOverlays();
     this.bindInput();
     this.registerDebugHooks();
+    this.syncOverlays();
     this.resize();
     window.addEventListener("resize", () => this.resize());
     this.animationFrame = requestAnimationFrame((time) => this.update(time));
@@ -108,6 +118,8 @@ class NeonTokyo3dScene {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.15;
     this.container.replaceChildren(this.renderer.domElement);
   }
 
@@ -159,9 +171,11 @@ class NeonTokyo3dScene {
       building.rotation.y = hitbox.x > 0 ? Math.PI : 0;
       this.scene.add(building);
 
-      const helper = createHitboxOutline(hitbox);
-      helper.position.set(hitbox.x, hitbox.y, hitbox.z);
-      this.scene.add(helper);
+      if (this.debugMode) {
+        const helper = createHitboxOutline(hitbox);
+        helper.position.set(hitbox.x, hitbox.y, hitbox.z);
+        this.scene.add(helper);
+      }
     }
   }
 
@@ -182,9 +196,11 @@ class NeonTokyo3dScene {
       this.scene.add(mesh);
       this.obstacleMeshes.set(obstacle.id, mesh);
 
-      const helper = createHitboxOutline(obstacle.hitbox);
-      helper.position.set(obstacle.hitbox.x, obstacle.hitbox.y, obstacle.hitbox.z);
-      this.scene.add(helper);
+      if (this.debugMode) {
+        const helper = createHitboxOutline(obstacle.hitbox);
+        helper.position.set(obstacle.hitbox.x, obstacle.hitbox.y, obstacle.hitbox.z);
+        this.scene.add(helper);
+      }
     }
   }
 
@@ -244,9 +260,96 @@ class NeonTokyo3dScene {
     this.syncHud();
   }
 
+  createOverlays() {
+    this.overlays = {
+      title: createOverlay({
+        title: "Tokyo Saiyan Showdown",
+        subtitle: "Vegita has descended on neon-lit Tokyo. Power up, fly, and end him with a finishing blast.",
+        buttonLabel: "Press Enter to Start",
+        controls: GAME_CONTROLS,
+      }),
+      paused: createOverlay({
+        title: "Paused",
+        subtitle: "Catch your breath, Saiyan.",
+        buttonLabel: "Press Esc to Resume",
+      }),
+      won: createOverlay({
+        title: "Vegita Defeated",
+        subtitle: "Earth is safe — for now. Press Enter for a rematch.",
+        buttonLabel: "Press Enter to Replay",
+      }),
+      lost: createOverlay({
+        title: "You Were Defeated",
+        subtitle: "Vegita lets out a smirk. Press Enter to try again.",
+        buttonLabel: "Press Enter to Retry",
+      }),
+    };
+
+    this.overlays.title.button.addEventListener("click", () => this.dispatchGameEvent({ type: "start" }));
+    this.overlays.paused.button.addEventListener("click", () => this.dispatchGameEvent({ type: "resume" }));
+    this.overlays.won.button.addEventListener("click", () => this.restartMatch());
+    this.overlays.lost.button.addEventListener("click", () => this.restartMatch());
+
+    for (const overlay of Object.values(this.overlays)) {
+      this.container.append(overlay.root);
+    }
+  }
+
+  syncOverlays() {
+    const phase = this.gameState.phase;
+    for (const [key, overlay] of Object.entries(this.overlays)) {
+      overlay.root.classList.toggle("visible", key === phase);
+    }
+  }
+
+  dispatchGameEvent(event) {
+    const previous = this.gameState;
+    this.gameState = transitionGameState(previous, event);
+    if (this.gameState !== previous) {
+      this.syncOverlays();
+    }
+  }
+
+  restartMatch() {
+    this.playerStats = createPlayerStats();
+    this.finalBoss = createFinalBoss();
+    this.vegitaAi = createVegitaAiState();
+    this.player = createPlayer3d();
+    this.finishingBlast = createFinishingBlast();
+    this.bossFinishingBlast = createFinishingBlast();
+    this.playerBlastDamagePending = false;
+    this.syncPlayerMesh();
+    this.syncBoss();
+    this.syncFinishingBlast();
+    this.syncBossFinishingBlast();
+    this.syncHud();
+    this.dispatchGameEvent({ type: "restart" });
+  }
+
   bindInput() {
     window.addEventListener("keydown", (event) => {
       const wasKeyAlreadyDown = this.keys.has(event.code);
+
+      if (event.code === "Escape" && !event.repeat) {
+        const phase = this.gameState.phase;
+        if (phase === GAME_PHASES.PLAYING) {
+          this.dispatchGameEvent({ type: "pause" });
+        } else if (phase === GAME_PHASES.PAUSED) {
+          this.dispatchGameEvent({ type: "resume" });
+        }
+        return;
+      }
+
+      if ((event.code === "Enter" || event.code === "NumpadEnter") && !event.repeat) {
+        const phase = this.gameState.phase;
+        if (phase === GAME_PHASES.TITLE) {
+          this.dispatchGameEvent({ type: "start" });
+        } else if (phase === GAME_PHASES.WON || phase === GAME_PHASES.LOST) {
+          this.restartMatch();
+        }
+        return;
+      }
+
       if (
         ["KeyW", "KeyA", "KeyS", "KeyC", "KeyD", "KeyF", "KeyK", "KeyT", "KeyU", "ShiftLeft", "ShiftRight", "Space"].includes(
           event.code,
@@ -306,6 +409,14 @@ class NeonTokyo3dScene {
   update(time) {
     const dt = Math.min((time - this.lastTime) / 1000 || 0, 0.033);
     this.lastTime = time;
+
+    if (!isGameplayActive(this.gameState)) {
+      this.updateCamera(dt);
+      this.renderer.render(this.scene, this.camera);
+      this.animationFrame = requestAnimationFrame((nextTime) => this.update(nextTime));
+      return;
+    }
+
     let playerBlastTriggered = false;
 
     this.player = updatePlayerPhysics3d(
@@ -415,9 +526,18 @@ class NeonTokyo3dScene {
     this.syncBoss();
     this.syncBossFinishingBlast();
     this.syncHud();
+    this.checkEndConditions();
     this.updateCamera(dt);
     this.renderer.render(this.scene, this.camera);
     this.animationFrame = requestAnimationFrame((nextTime) => this.update(nextTime));
+  }
+
+  checkEndConditions() {
+    if (this.finalBoss.defeated) {
+      this.dispatchGameEvent({ type: "bossDefeated" });
+    } else if (this.playerStats.health <= 0) {
+      this.dispatchGameEvent({ type: "playerDied" });
+    }
   }
 
   syncPlayerMesh() {
@@ -988,6 +1108,69 @@ function createHitboxOutline(hitbox) {
       opacity: 0.38,
     }),
   );
+}
+
+const GAME_CONTROLS = [
+  ["W / S", "move forward / back"],
+  ["A / D", "rotate left / right"],
+  ["Shift", "sprint"],
+  ["Space", "jump"],
+  ["F (hold)", "fly"],
+  ["K", "ki burst"],
+  ["U", "finishing blast"],
+  ["C", "toggle camera view"],
+  ["T", "torch on / off"],
+  ["Esc", "pause"],
+];
+
+function detectDebugMode() {
+  if (typeof window === "undefined") {
+    return false;
+  }
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return params.has("debug");
+  } catch {
+    return false;
+  }
+}
+
+function createOverlay({ title, subtitle, buttonLabel, controls } = {}) {
+  const root = document.createElement("div");
+  root.className = "overlay";
+
+  const heading = document.createElement("h1");
+  heading.className = "overlay-title";
+  heading.textContent = title;
+  root.append(heading);
+
+  if (subtitle) {
+    const sub = document.createElement("p");
+    sub.className = "overlay-subtitle";
+    sub.textContent = subtitle;
+    root.append(sub);
+  }
+
+  const button = document.createElement("button");
+  button.className = "overlay-button";
+  button.type = "button";
+  button.textContent = buttonLabel;
+  root.append(button);
+
+  if (controls && controls.length > 0) {
+    const list = document.createElement("dl");
+    list.className = "overlay-controls";
+    for (const [key, label] of controls) {
+      const dt = document.createElement("dt");
+      dt.textContent = key;
+      const dd = document.createElement("dd");
+      dd.textContent = label;
+      list.append(dt, dd);
+    }
+    root.append(list);
+  }
+
+  return { root, button };
 }
 
 function createHealthPanel(label, valueElement, fillElement) {
