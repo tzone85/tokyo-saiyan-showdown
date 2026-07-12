@@ -1,4 +1,8 @@
 import * as THREE from "three";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import {
   applyFinishingBlastDamageToBoss,
   applyFinishingBlastDamageToPlayer,
@@ -98,6 +102,7 @@ class NeonTokyo3dScene {
     this.createWorld();
     this.createPlayer();
     this.createFinalBoss();
+    this.createPostProcessing();
     this.createInventoryHud();
     this.createHud();
     this.createOverlays();
@@ -107,6 +112,19 @@ class NeonTokyo3dScene {
     this.resize();
     window.addEventListener("resize", () => this.resize());
     this.animationFrame = requestAnimationFrame((time) => this.update(time));
+  }
+
+  createPostProcessing() {
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+
+    const size = new THREE.Vector2(
+      this.container.clientWidth || window.innerWidth,
+      this.container.clientHeight || window.innerHeight,
+    );
+    this.bloomPass = new UnrealBloomPass(size, 0.55, 0.7, 0.6);
+    this.composer.addPass(this.bloomPass);
+    this.composer.addPass(new OutputPass());
   }
 
   createRenderer() {
@@ -412,7 +430,7 @@ class NeonTokyo3dScene {
 
     if (!isGameplayActive(this.gameState)) {
       this.updateCamera(dt);
-      this.renderer.render(this.scene, this.camera);
+      (this.composer ?? this.renderer).render(this.scene, this.camera);
       this.animationFrame = requestAnimationFrame((nextTime) => this.update(nextTime));
       return;
     }
@@ -528,7 +546,7 @@ class NeonTokyo3dScene {
     this.syncHud();
     this.checkEndConditions();
     this.updateCamera(dt);
-    this.renderer.render(this.scene, this.camera);
+    (this.composer ?? this.renderer).render(this.scene, this.camera);
     this.animationFrame = requestAnimationFrame((nextTime) => this.update(nextTime));
   }
 
@@ -651,6 +669,9 @@ class NeonTokyo3dScene {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height, false);
+    if (this.composer) {
+      this.composer.setSize(width, height);
+    }
   }
 
   registerDebugHooks() {
@@ -718,7 +739,7 @@ class NeonTokyo3dScene {
   }
 
   sampleCanvasPixels() {
-    this.renderer.render(this.scene, this.camera);
+    (this.composer ?? this.renderer).render(this.scene, this.camera);
 
     const gl = this.renderer.getContext();
     const width = gl.drawingBufferWidth;
