@@ -31,5 +31,7 @@ describe("torch inventory", () => {
     const updated = updateInventory(inventory, { torch: true });
 
     expect(updated.items.torch.active).toBe(true);
+    expect(updateInventory(updated, {}).items.torch.active).toBe(true);
+    expect(useInventoryItem(updated, "missing-item")).toBe(updated);
   });
 });

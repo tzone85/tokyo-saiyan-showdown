@@ -58,4 +58,27 @@ describe("3D rigid environmental hitboxes", () => {
       ),
     ).toBe(false);
   });
+
+  it("allows flying entities to pass over low cover like cars while blocking at tree height", () => {
+    const flyingOverCar = { x: -0.25, y: 2.0, z: 0, radius: 0.55 };
+    const movedOverCar = moveDiscEntity3d(
+      flyingOverCar,
+      { x: 2, z: 0 },
+      [car],
+      bounds,
+    );
+    expect(movedOverCar.x).toBeGreaterThan(flyingOverCar.x);
+
+    const unbounded = moveDiscEntity3d(flyingOverCar, { x: 2, z: 0 }, []);
+    expect(unbounded.x).toBeCloseTo(1.75, 5);
+
+    const lowAtTree = { x: -4, y: 2.0, z: 0, radius: 0.55 };
+    const blockedByTree = moveDiscEntity3d(
+      lowAtTree,
+      { x: 0, z: -2 },
+      [tree],
+      bounds,
+    );
+    expect(blockedByTree.z).toBe(lowAtTree.z);
+  });
 });

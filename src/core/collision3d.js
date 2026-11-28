@@ -34,8 +34,25 @@ export function isProjectilePathBlocked3d(segment, obstacles = []) {
   );
 }
 
+export function isEntityClearingObstacle(entity, box) {
+  if (
+    typeof entity?.y !== "number" ||
+    typeof box?.y !== "number" ||
+    typeof box?.height !== "number"
+  ) {
+    return false;
+  }
+
+  const obstacleTop = box.y + box.height / 2;
+  return entity.y >= obstacleTop - 0.05;
+}
+
 function isDiscBlocked(disc, obstacles) {
-  return obstacles.some((obstacle) => discIntersectsBoxFootprint(disc, obstacle.hitbox));
+  return obstacles.some(
+    (obstacle) =>
+      !isEntityClearingObstacle(disc, obstacle.hitbox) &&
+      discIntersectsBoxFootprint(disc, obstacle.hitbox),
+  );
 }
 
 function clampDiscToBounds(disc, bounds) {

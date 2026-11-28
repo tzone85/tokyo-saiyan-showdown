@@ -146,4 +146,49 @@ describe("Vegita boss AI", () => {
     expect(result.actions).not.toContain("dodge");
     expect(result.dodgedIncomingAttack).toBe(false);
   });
+
+  it("stops all AI actions, movement, and attacks once Vegita is defeated", () => {
+    const defeatedBoss = createFinalBoss({
+      defeated: true,
+      health: 0,
+      position: { x: 0, y: 0, z: -10 },
+    });
+    const result = updateVegitaAi({
+      boss: defeatedBoss,
+      player,
+      playerStats: createPlayerStats(),
+      ai: createVegitaAiState({ finishingBlastCooldown: 0, attackCooldown: 0 }),
+      incomingBlast: createFinishingBlast(),
+      dt: 0.5,
+    });
+
+    expect(result.actions).toEqual([]);
+    expect(result.bossFinishingBlastTriggered).toBe(false);
+    expect(result.dodgedIncomingAttack).toBe(false);
+  });
+
+  it("alternates miss offset direction every fourth shot and dodges right when positioned right of player", () => {
+    const bossRight = createFinalBoss({ position: { x: 2, y: 0, z: -12 } });
+    const incomingBlast = triggerFinishingBlast(createFinishingBlast(), {
+      level: 10,
+      ssjActive: true,
+    });
+    const result = updateVegitaAi({
+      boss: bossRight,
+      player,
+      playerStats: createPlayerStats(),
+      ai: createVegitaAiState({
+        dodgeCooldown: 0,
+        finishingBlastCooldown: 0,
+        finishingBlastShotsFired: 3,
+      }),
+      incomingBlast,
+      dt: 0.2,
+      random: () => 0.1,
+    });
+
+    expect(result.boss.position.x).toBeGreaterThan(bossRight.position.x);
+    expect(result.bossFinishingBlastWillMiss).toBe(true);
+    expect(result.bossFinishingBlastAimOffset).toBeLessThan(0);
+  });
 });

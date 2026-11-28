@@ -5,8 +5,11 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "dev": "vite --host 127.0.0.1",
-    "test": "vitest run"
+    "dev": "vite --host 0.0.0.0",
+    "lan": "node server/lanServer.js",
+    "preview": "vite preview --host 0.0.0.0",
+    "test": "vitest run",
+    "test:coverage": "node scripts/coverage.js"
   },
   "dependencies": {
     "phaser": "^3.90.0",

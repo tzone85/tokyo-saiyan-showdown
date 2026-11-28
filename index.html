@@ -5,17 +5,35 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Tokyo Saiyan Showdown</title>
     <style>
+      :root {
+        --bg-deep: #050713;
+        --cyan: #0eb8d8;
+        --cyan-bright: #36f7ff;
+        --pink: #ff6ab8;
+        --red: #e3455f;
+        --gold: #ffd54a;
+        --green: #27b36a;
+        --panel-bg: rgba(7, 12, 28, 0.78);
+        --panel-border: rgba(54, 247, 255, 0.38);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
       html,
       body {
         width: 100%;
         height: 100%;
         margin: 0;
         overflow: hidden;
-        background: #050713;
+        background: var(--bg-deep);
         font-family:
           Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
           sans-serif;
         letter-spacing: 0;
+        color: #f6f4ff;
+        user-select: none;
       }
 
       #game {
@@ -32,6 +50,316 @@
         image-rendering: auto;
       }
 
+      /* Top HUD */
+      .hud {
+        position: fixed;
+        top: 16px;
+        left: 18px;
+        right: 18px;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 16px;
+        pointer-events: none;
+        z-index: 5;
+      }
+
+      .hud-column {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        width: min(320px, 38vw);
+      }
+
+      .health-panel {
+        width: 100%;
+        padding: 12px 14px;
+        background: var(--panel-bg);
+        backdrop-filter: blur(10px);
+        border: 1px solid var(--panel-border);
+        border-radius: 10px;
+        box-shadow:
+          0 10px 28px rgba(3, 6, 18, 0.65),
+          inset 0 0 18px rgba(14, 184, 216, 0.12);
+        transition: transform 0.15s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+      }
+
+      .health-panel.overdrive {
+        border-color: var(--cyan-bright);
+        box-shadow:
+          0 0 24px rgba(54, 247, 255, 0.45),
+          inset 0 0 20px rgba(255, 213, 74, 0.22);
+      }
+
+      .health-panel.boss {
+        border-color: rgba(227, 69, 95, 0.65);
+        box-shadow:
+          0 10px 28px rgba(3, 6, 18, 0.65),
+          inset 0 0 18px rgba(227, 69, 95, 0.14);
+      }
+
+      .health-panel.ally {
+        border-color: rgba(255, 213, 74, 0.6);
+        padding: 8px 12px;
+      }
+
+      .health-label {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        color: #f6f4ff;
+        font-size: 13px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        line-height: 1.1;
+        margin-bottom: 7px;
+      }
+
+      .fighter-title-wrap {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .fighter-badge {
+        font-size: 10px;
+        font-weight: 800;
+        padding: 2px 6px;
+        border-radius: 4px;
+        background: rgba(54, 247, 255, 0.16);
+        color: var(--cyan-bright);
+        border: 1px solid rgba(54, 247, 255, 0.4);
+      }
+
+      .boss .fighter-badge {
+        background: rgba(227, 69, 95, 0.2);
+        color: #ff8fa3;
+        border-color: rgba(227, 69, 95, 0.5);
+      }
+
+      .health-track {
+        width: 100%;
+        height: 13px;
+        background: rgba(255, 255, 255, 0.1);
+        border-radius: 6px;
+        overflow: hidden;
+        position: relative;
+      }
+
+      .health-fill {
+        width: 100%;
+        height: 100%;
+        background: linear-gradient(90deg, #1fd17b, #8ee87f, #d4ff8a);
+        transform-origin: left center;
+        transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+        box-shadow: 0 0 12px rgba(46, 230, 138, 0.5);
+      }
+
+      .boss .health-fill {
+        background: linear-gradient(90deg, #e3455f, #ff7a45, #ffd54a);
+        box-shadow: 0 0 12px rgba(227, 69, 95, 0.55);
+      }
+
+      .ki-row {
+        margin-top: 8px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .ki-label {
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        color: var(--gold);
+        min-width: 24px;
+      }
+
+      .ki-track {
+        flex: 1;
+        height: 7px;
+        background: rgba(255, 255, 255, 0.1);
+        border-radius: 4px;
+        overflow: hidden;
+      }
+
+      .ki-fill {
+        width: 100%;
+        height: 100%;
+        background: linear-gradient(90deg, #0eb8d8, #36f7ff, #ffd54a);
+        transform-origin: left center;
+        transition: transform 0.08s linear;
+      }
+
+      /* Center Tactical Radar & Network Status */
+      .hud-center {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        pointer-events: auto;
+      }
+
+      .radar-box {
+        width: 84px;
+        height: 84px;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(14, 184, 216, 0.18) 0%, rgba(5, 7, 19, 0.86) 75%);
+        border: 1.5px solid rgba(54, 247, 255, 0.45);
+        box-shadow: 0 0 18px rgba(14, 184, 216, 0.25);
+        position: relative;
+        overflow: hidden;
+      }
+
+      .net-pill {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: rgba(5, 7, 19, 0.82);
+        border: 1px solid rgba(54, 247, 255, 0.4);
+        color: #c7d2e8;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .net-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #27b36a;
+        box-shadow: 0 0 8px #27b36a;
+      }
+
+      .combo-banner {
+        font-size: 18px;
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        color: var(--gold);
+        text-shadow:
+          0 0 12px rgba(255, 213, 74, 0.8),
+          0 0 24px rgba(255, 106, 184, 0.6);
+        opacity: 0;
+        transform: scale(0.85);
+        transition: opacity 0.15s ease, transform 0.15s ease;
+        pointer-events: none;
+      }
+
+      .combo-banner.active {
+        opacity: 1;
+        transform: scale(1);
+      }
+
+      /* Floating combat feed / damage toasts */
+      .combat-feed {
+        position: fixed;
+        top: 132px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        pointer-events: none;
+        z-index: 6;
+      }
+
+      .combat-toast {
+        font-size: 13px;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        padding: 4px 12px;
+        border-radius: 999px;
+        background: rgba(5, 7, 19, 0.78);
+        border: 1px solid rgba(255, 213, 74, 0.55);
+        color: var(--gold);
+        text-shadow: 0 0 10px rgba(255, 213, 74, 0.6);
+        animation: toastRise 0.95s ease-out forwards;
+      }
+
+      @keyframes toastRise {
+        0% {
+          opacity: 0;
+          transform: translateY(8px) scale(0.9);
+        }
+        18% {
+          opacity: 1;
+          transform: translateY(0) scale(1.03);
+        }
+        100% {
+          opacity: 0;
+          transform: translateY(-18px) scale(0.96);
+        }
+      }
+
+      /* Bottom Ability Bar & Inventory */
+      .action-bar {
+        position: fixed;
+        left: 50%;
+        bottom: 18px;
+        transform: translateX(-50%);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 12px;
+        background: rgba(5, 7, 19, 0.78);
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(54, 247, 255, 0.32);
+        border-radius: 12px;
+        box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+        z-index: 5;
+        pointer-events: auto;
+      }
+
+      .ability-pill {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-width: 58px;
+        padding: 6px 8px;
+        border-radius: 8px;
+        background: rgba(16, 26, 50, 0.78);
+        border: 1px solid rgba(54, 247, 255, 0.25);
+        color: #c7d2e8;
+        font-size: 10px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.12s ease;
+      }
+
+      .ability-pill:hover {
+        border-color: var(--cyan-bright);
+        color: #fff;
+        transform: translateY(-1px);
+      }
+
+      .ability-pill.ready {
+        border-color: rgba(54, 247, 255, 0.65);
+        box-shadow: inset 0 0 10px rgba(54, 247, 255, 0.15);
+      }
+
+      .ability-pill.active {
+        border-color: var(--gold);
+        background: rgba(255, 213, 74, 0.18);
+        color: var(--gold);
+        box-shadow: 0 0 14px rgba(255, 213, 74, 0.35);
+      }
+
+      .ability-key {
+        font-size: 11px;
+        font-weight: 900;
+        color: var(--cyan-bright);
+        margin-bottom: 2px;
+      }
+
+      .ability-pill.active .ability-key {
+        color: var(--gold);
+      }
+
       .inventory {
         position: fixed;
         right: 22px;
@@ -40,16 +368,19 @@
         height: 58px;
         display: grid;
         place-items: center;
-        pointer-events: none;
+        pointer-events: auto;
+        z-index: 5;
       }
 
       .inventory-slot {
         width: 50px;
         height: 50px;
         position: relative;
+        border-radius: 10px;
         border: 2px solid rgba(54, 247, 255, 0.45);
-        background: rgba(5, 7, 19, 0.72);
+        background: rgba(5, 7, 19, 0.78);
         box-shadow: 0 0 18px rgba(54, 247, 255, 0.18);
+        cursor: pointer;
       }
 
       .inventory-slot.active {
@@ -95,57 +426,7 @@
         box-shadow: 0 0 18px rgba(255, 213, 74, 0.86);
       }
 
-      .hud {
-        position: fixed;
-        top: 18px;
-        left: 18px;
-        right: 18px;
-        display: flex;
-        justify-content: space-between;
-        gap: 18px;
-        pointer-events: none;
-      }
-
-      .health-panel {
-        width: min(280px, 40vw);
-        padding: 10px;
-        background: rgba(255, 255, 255, 0.72);
-        border: 1px solid rgba(14, 184, 216, 0.45);
-        box-shadow: 0 8px 24px rgba(16, 32, 44, 0.18);
-      }
-
-      .health-panel.boss {
-        border-color: rgba(227, 69, 95, 0.55);
-      }
-
-      .health-label {
-        display: flex;
-        justify-content: space-between;
-        color: #172033;
-        font-size: 13px;
-        font-weight: 700;
-        line-height: 1;
-        margin-bottom: 8px;
-      }
-
-      .health-track {
-        width: 100%;
-        height: 12px;
-        background: rgba(23, 32, 51, 0.18);
-        overflow: hidden;
-      }
-
-      .health-fill {
-        width: 100%;
-        height: 100%;
-        background: linear-gradient(90deg, #27b36a, #8ee87f);
-        transform-origin: left center;
-      }
-
-      .boss .health-fill {
-        background: linear-gradient(90deg, #e3455f, #ffd54a);
-      }
-
+      /* Overlays & LAN Multiplayer Lobby */
       .overlay {
         position: fixed;
         inset: 0;
@@ -153,13 +434,20 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 18px;
-        padding: 24px;
+        gap: 14px;
+        padding: 20px;
         text-align: center;
-        background: radial-gradient(circle at 50% 40%, rgba(14, 184, 216, 0.18) 0%, rgba(5, 7, 19, 0.82) 60%, rgba(5, 7, 19, 0.95) 100%);
+        background: radial-gradient(
+          circle at 50% 35%,
+          rgba(14, 184, 216, 0.22) 0%,
+          rgba(5, 7, 19, 0.86) 58%,
+          rgba(5, 7, 19, 0.96) 100%
+        );
+        backdrop-filter: blur(8px);
         color: #f6f4ff;
         z-index: 10;
         pointer-events: auto;
+        overflow-y: auto;
       }
 
       .overlay.visible {
@@ -167,31 +455,33 @@
       }
 
       .overlay-title {
-        font-size: clamp(40px, 7vw, 84px);
-        font-weight: 800;
+        font-size: clamp(32px, 5.5vw, 68px);
+        font-weight: 900;
         letter-spacing: 0.06em;
-        line-height: 1;
+        line-height: 1.05;
+        text-transform: uppercase;
         text-shadow:
-          0 0 18px rgba(14, 184, 216, 0.6),
-          0 0 42px rgba(255, 106, 184, 0.35);
+          0 0 18px rgba(14, 184, 216, 0.65),
+          0 0 42px rgba(255, 106, 184, 0.4);
         margin: 0;
       }
 
       .overlay-subtitle {
-        font-size: clamp(15px, 1.6vw, 18px);
+        font-size: clamp(14px, 1.4vw, 17px);
         color: #c7d2e8;
-        max-width: 540px;
-        line-height: 1.5;
+        max-width: 600px;
+        line-height: 1.45;
         margin: 0;
       }
 
       .overlay-button {
-        margin-top: 8px;
+        margin-top: 4px;
         padding: 12px 28px;
-        font-size: 16px;
-        font-weight: 700;
+        font-size: 15px;
+        font-weight: 800;
         letter-spacing: 0.08em;
         text-transform: uppercase;
+        border-radius: 8px;
         background: linear-gradient(135deg, #0eb8d8, #ff6ab8);
         color: #050713;
         border: none;
@@ -199,30 +489,143 @@
         box-shadow:
           0 0 24px rgba(14, 184, 216, 0.45),
           0 0 12px rgba(255, 106, 184, 0.35);
+        transition: transform 0.12s ease, filter 0.12s ease;
       }
 
       .overlay-button:hover {
-        filter: brightness(1.1);
+        filter: brightness(1.12);
+        transform: translateY(-1px);
+      }
+
+      .overlay-button.secondary {
+        background: rgba(16, 26, 50, 0.85);
+        color: #f6f4ff;
+        border: 1px solid rgba(54, 247, 255, 0.5);
+        box-shadow: 0 0 14px rgba(14, 184, 216, 0.2);
+      }
+
+      /* Mode Selector & LAN Panel */
+      .mode-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 10px;
+        margin-top: 6px;
+      }
+
+      .mode-tab {
+        padding: 10px 18px;
+        border-radius: 8px;
+        background: rgba(12, 20, 40, 0.82);
+        border: 1.5px solid rgba(54, 247, 255, 0.3);
+        color: #c7d2e8;
+        font-size: 13px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        cursor: pointer;
+        transition: all 0.15s ease;
+      }
+
+      .mode-tab.active {
+        border-color: var(--gold);
+        background: rgba(255, 213, 74, 0.15);
+        color: var(--gold);
+        box-shadow: 0 0 18px rgba(255, 213, 74, 0.28);
+      }
+
+      .lan-card {
+        width: min(640px, 92vw);
+        padding: 16px 20px;
+        border-radius: 12px;
+        background: rgba(8, 14, 32, 0.88);
+        border: 1px solid rgba(54, 247, 255, 0.42);
+        box-shadow: 0 12px 36px rgba(0, 0, 0, 0.65);
+        display: none;
+        flex-direction: column;
+        gap: 12px;
+        text-align: left;
+      }
+
+      .lan-card.visible {
+        display: flex;
+      }
+
+      .lan-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .lan-input {
+        padding: 9px 12px;
+        border-radius: 6px;
+        border: 1px solid rgba(54, 247, 255, 0.45);
+        background: rgba(5, 7, 19, 0.9);
+        color: #fff;
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        width: 130px;
+      }
+
+      .lan-url-box {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 12px;
+        padding: 8px 10px;
+        border-radius: 6px;
+        background: rgba(5, 7, 19, 0.9);
+        border: 1px dashed rgba(255, 213, 74, 0.55);
+        color: var(--gold);
+        word-break: break-all;
+        flex: 1;
+      }
+
+      .lan-status-text {
+        font-size: 13px;
+        color: #9de8ff;
+        font-weight: 600;
       }
 
       .overlay-controls {
-        margin-top: 12px;
+        margin-top: 6px;
         display: grid;
-        grid-template-columns: auto auto;
-        gap: 6px 16px;
-        font-size: 13px;
+        grid-template-columns: repeat(2, auto auto);
+        gap: 6px 18px;
+        font-size: 12px;
         color: #9aa9c6;
+        background: rgba(8, 14, 32, 0.62);
+        padding: 12px 18px;
+        border-radius: 10px;
+        border: 1px solid rgba(54, 247, 255, 0.2);
       }
 
       .overlay-controls dt {
-        font-weight: 700;
-        color: #f6f4ff;
+        font-weight: 800;
+        color: var(--cyan-bright);
         text-align: right;
       }
 
       .overlay-controls dd {
         margin: 0;
         text-align: left;
+      }
+
+      @media (max-width: 720px) {
+        .overlay-controls {
+          grid-template-columns: auto auto;
+        }
+        .action-bar {
+          bottom: 10px;
+          gap: 4px;
+          padding: 6px 8px;
+        }
+        .ability-pill {
+          min-width: 46px;
+          padding: 4px 5px;
+        }
       }
     </style>
   </head>

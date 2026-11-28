@@ -49,15 +49,55 @@ describe("finishing blast", () => {
   });
 
   it("expires after its short visual burst", () => {
+    const inactive = updateFinishingBlast(createFinishingBlast(), 0.2);
+    expect(inactive.active).toBe(false);
+
     const active = triggerFinishingBlast(createFinishingBlast(), {
       level: 10,
       ssjActive: true,
     });
+    const mid = updateFinishingBlast(active, 0.3);
+    expect(mid.active).toBe(true);
+    expect(mid.beamLength).toBeGreaterThan(0);
+
     const expired = updateFinishingBlast(active, 2);
 
     expect(expired.active).toBe(false);
     expect(expired.beamLength).toBe(0);
     expect(expired.opacity).toBe(0);
+  });
+
+  it("misses when blast is inactive, target flies above vertical hitbox, or range is zero", () => {
+    const blast = triggerFinishingBlast(createFinishingBlast(), {
+      level: 10,
+      ssjActive: true,
+    });
+    const attacker = { x: 0, y: 0, z: 0, angle: 0 };
+
+    expect(
+      finishingBlastHitsTarget({
+        blast: createFinishingBlast(),
+        attacker,
+        target: { x: 0, y: 0, z: -6, radius: 0.7 },
+      }),
+    ).toBe(false);
+
+    expect(
+      finishingBlastHitsTarget({
+        blast,
+        attacker,
+        target: { x: 0, y: 5, z: -6, radius: 0.7, hitboxHeight: 2.2 },
+      }),
+    ).toBe(false);
+
+    expect(
+      finishingBlastHitsTarget({
+        blast,
+        attacker,
+        target: { x: 0, y: 0, z: -6, radius: 0.7, hitboxHeight: 2.2 },
+        range: 0,
+      }),
+    ).toBe(false);
   });
 
   it("only hits a target when the beam intersects the target hitbox", () => {

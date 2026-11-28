@@ -57,5 +57,25 @@ describe("rigid environmental hitboxes", () => {
         [car, tree],
       ),
     ).toBe(false);
+
+    // Endpoint inside rectangle or collinear with rectangle edge
+    expect(
+      isProjectilePathBlocked(
+        { from: { x: 140, y: 200 }, to: { x: 280, y: 200 } },
+        [car],
+      ),
+    ).toBe(true);
+
+    expect(
+      isProjectilePathBlocked(
+        { from: { x: 100, y: 180 }, to: { x: 250, y: 180 } },
+        [car],
+      ),
+    ).toBe(true);
+
+    // Move without bounds
+    const unbounded = moveCircleEntity({ x: 10, y: 10, radius: 5 }, { x: 15, y: 20 });
+    expect(unbounded.x).toBe(25);
+    expect(unbounded.y).toBe(30);
   });
 });

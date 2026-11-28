@@ -71,5 +71,9 @@ describe("gameState", () => {
     );
     const stillWon = transitionGameState(won, { type: "playerDied" });
     expect(stillWon.phase).toBe("won");
+    expect(transitionGameState(won, { type: "start" }).phase).toBe("won");
+    expect(transitionGameState(won, { type: "resume" }).phase).toBe("won");
+    expect(transitionGameState(won, { type: "bossDefeated" }).phase).toBe("won");
+    expect(transitionGameState(won, { type: "unknownEvent" }).phase).toBe("won");
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   applyFinishingBlastDamageToBoss,
+  applyFinishingBlastDamageToPlayer,
   createFinalBoss,
   createPlayerStats,
 } from "../src/core/bossCombat.js";
@@ -70,5 +71,22 @@ describe("final boss combat", () => {
     });
 
     expect(applyFinishingBlastDamageToBoss(boss, lockedBlast).health).toBe(100);
+  });
+
+  it("applies finishing blast damage to the player only on a triggered hit while alive", () => {
+    const stats = createPlayerStats();
+    const blast = triggerFinishingBlast(createFinishingBlast(), {
+      level: 10,
+      ssjActive: true,
+    });
+
+    const missed = applyFinishingBlastDamageToPlayer(stats, blast, { hit: false });
+    expect(missed.health).toBe(200);
+
+    const hit = applyFinishingBlastDamageToPlayer(stats, blast);
+    expect(hit.health).toBe(150);
+
+    const dead = applyFinishingBlastDamageToPlayer({ ...stats, health: 0 }, blast);
+    expect(dead.health).toBe(0);
   });
 });
